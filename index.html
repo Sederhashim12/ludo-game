@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Ludo Empire - Classic Board Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background: linear-gradient(145deg, #0a2f1f 0%, #051a0e 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Poppins', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            padding: 16px;
+        }
+
+        /* Main Game Card */
+        .game-card {
+            background: #faf3e0;
+            border-radius: 56px;
+            padding: 20px;
+            box-shadow: 0 30px 40px rgba(0,0,0,0.5), inset 0 1px 3px rgba(255,255,255,0.6);
+            max-width: 750px;
+            width: 100%;
+        }
+
+        /* Canvas Board */
+        .board-container {
+            position: relative;
+            border-radius: 32px;
+            overflow: hidden;
+            box-shadow: 0 12px 28px rgba(0,0,0,0.4);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            background: #f7e9cd;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        /* Control Panel */
+        .control-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .dice-area {
+            background: linear-gradient(135deg, #2c2822, #1e1b16);
+            border-radius: 80px;
+            padding: 8px 16px 8px 24px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: inset 0 1px 3px rgba(255,255,255,0.1), 0 8px 18px rgba(0,0,0,0.4);
+        }
+
+        .dice {
+            width: 75px;
+            height: 75px;
+            background: white;
+            border-radius: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 52px;
+            font-weight: 800;
+            font-family: monospace;
+            box-shadow: 0 6px 0 #aaa, inset 0 1px 4px white;
+            transition: 0.08s linear;
+        }
+
+        .btn-roll {
+            background: linear-gradient(145deg, #ffb347, #ff8c1a);
+            border: none;
+            font-size: 1.2rem;
+            font-weight: bold;
+            padding: 12px 28px;
+            border-radius: 60px;
+            color: #2c1a0a;
+            font-family: inherit;
+            box-shadow: 0 6px 0 #a05e15;
+            cursor: pointer;
+            transition: 0.07s linear;
+            letter-spacing: 1px;
+        }
+
+        .btn-roll:active {
+            transform: translateY(3px);
+            box-shadow: 0 3px 0 #a05e15;
+        }
+
+        .btn-move {
+            background: linear-gradient(145deg, #2ecc71, #239b56);
+            box-shadow: 0 6px 0 #1a6e3f;
+            color: white;
+            text-shadow: 0 1px 1px black;
+        }
+
+        .turn-indicator {
+            background: linear-gradient(135deg, #1f2f2e, #0f1f1a);
+            padding: 10px 24px;
+            border-radius: 60px;
+            color: #ffefb9;
+            font-weight: bold;
+            font-size: 1.2rem;
+            text-align: center;
+            box-shadow: inset 0 1px 2px rgba(255,255,255,0.2), 0 6px 12px black;
+            min-width: 150px;
+        }
+
+        .status-area {
+            background: #000000aa;
+            backdrop-filter: blur(12px);
+            border-radius: 60px;
+            padding: 8px 20px;
+            margin-top: 16px;
+            text-align: center;
+            color: #fff5e0;
+            font-weight: 500;
+            font-size: 0.9rem;
+        }
+
+        .flex-buttons {
+            display: flex;
+            gap: 12px;
+        }
+
+        @media (max-width: 550px) {
+            .game-card { padding: 12px; }
+            .dice { width: 55px; height: 55px; font-size: 38px; }
+            .btn-roll { padding: 8px 16px; font-size: 0.9rem; }
+            .turn-indicator { font-size: 0.85rem; padding: 6px 12px; min-width: 120px; }
+        }
+    </style>
+</head>
+<body>
+<div class="game-card">
+    <div class="board-container">
+        <canvas id="ludoCanvas" width="700" height="700"></canvas>
+    </div>
+    <div class="control-bar">
+        <div class="dice-area">
+            <div class="dice" id="diceFace">🎲</div>
+            <button class="btn-roll" id="rollBtn">🎲 ROLL</button>
+        </div>
+        <div class="turn-indicator" id="turnBox">
+            🔴 RED's TURN
+        </div>
+    </div>
+    <div class="flex-buttons" style="margin-top: 12px; gap: 12px;">
+        <button class="btn-roll btn-move" id="moveBtn" style="flex:2;">🚀 MOVE TOKEN</button>
+        <button class="btn-roll" id="resetBtn" style="background:#555; box-shadow:0 5px 0 #333;">🔄 NEW GAME</button>
+    </div>
+    <div class="status-area" id="statusMsg">
+        ✨ Tap any token, then press MOVE ✨
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ---------- PROFESSIONAL LUDO GAME ENGINE ----------
+        const canvas = document.getElementById('ludoCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Game state
+        let currentPlayer = 0;       // 0=Red,1=Green,2=Yellow,3=Blue
+        let diceValue = 0;
+        let canRoll = true;
+        let selectedToken = null;     // {player, idx}
+        let extraTurn = false;
+        let gameWinner = null;
+        
+        // Token positions: 0 = home yard, 1..52 = path, 57 = finished
+        let tokens = [
+            [{pos:0},{pos:0},{pos:0},{pos:0}], // RED
+            [{pos:0},{pos:0},{pos:0},{pos:0}], // GREEN
+            [{pos:0},{pos:0},{pos:0},{pos:0}], // YELLOW
+            [{pos:0},{pos:0},{pos:0},{pos:0}]  // BLUE
+        ];
+        
+        const FINISHED = 57;
+        const PLAYER_NAMES = ["🔴 RED", "🟢 GREEN", "🟡 YELLOW", "🔵 BLUE"];
+        const PLAYER_COLORS = ["#e63946", "#2ecc71", "#f1c40f", "#3498db"];
+        
+        // ----- Core Game Logic -----
+        function canMove(player, tokenIdx, steps) {
+            let t = tokens[player][tokenIdx];
+            if (t.pos === FINISHED) return false;
+            if (t.pos === 0 && steps !== 6) return false;
+            if (t.pos === 0 && steps === 6) return true;
+            let newPos = t.pos + steps;
+            if (newPos > FINISHED) return false;
+            return true;
+        }
+        
+        function applyMove(player, tokenIdx, steps) {
+            let t = tokens[player][tokenIdx];
+            if (t.pos === 0 && steps === 6) {
+                t.pos = 1;
+                return true;
+            }
+            if (t.pos >= 1 && t.pos <= 56) {
+                let newPos = t.pos + steps;
+                if (newPos === FINISHED) {
+                    t.pos = FINISHED;
+                    return true;
+                }
+                if (newPos < FINISHED) {
+                    t.pos = newPos;
+                    // Capture opponent? (classic ludo fun)
+                    captureOpponent(player, newPos);
+                    return true;
+                }
+            }
+            return false;
+        }
+        
+        // Capture logic: if any opponent token on same path position, send home
+        function captureOpponent(currentPlayer, position) {
+            for (let p = 0; p < 4; p++) {
+                if (p === currentPlayer) continue;
+                for (let i = 0; i < 4; i++) {
+                    if (tokens[p][i].pos === position && position !== 0 && position !== FINISHED) {
+                        tokens[p][i].pos = 0;   // send back home
+                        showStatus(`💥 CAPTURED! ${PLAYER_NAMES[p]} token sent home!`);
+                    }
+                }
+            }
+        }
+        
+        function hasAnyMove(player, steps) {
+            for (let i = 0; i < 4; i++) {
+                if (canMove(player, i, steps)) return true;
+            }
+            return false;
+        }
+        
+        function checkWin(player) {
+            let allFinished = tokens[player].every(t => t.pos === FINISHED);
+            if (allFinished && gameWinner === null) {
+                gameWinner = player;
+                showStatus(`🏆🏆🏆 ${PLAYER_NAMES[player]} WINS THE GAME! 🏆🏆🏆`);
+                setTimeout(() => resetGame(), 2800);
+                return true;
+            }
+            return false;
+        }
+        
+        function endTurn() {
+            if (gameWinner !== null) return;
+            if (!extraTurn && diceValue !== 6) {
+                currentPlayer = (currentPlayer + 1) % 4;
+                showStatus(`${PLAYER_NAMES[currentPlayer]}'s turn. Roll dice & select token.`);
+            } else if (diceValue === 6) {
+                showStatus(`🎲 EXTRA TURN! ${PLAYER_NAMES[currentPlayer]} rolls again! 🎲`);
+                extraTurn = false;
+                // keep same player
+            } else {
+                currentPlayer = (currentPlayer + 1) % 4;
+                showStatus(`${PLAYER_NAMES[currentPlayer]}'s turn.`);
+            }
+            canRoll = true;
+            selectedToken = null;
+            diceValue = 0;
+            document.getElementById('diceFace').innerHTML = "🎲";
+            updateTurnUI();
+            drawBoard();
+        }
+        
+        function rollDice() {
+            if (gameWinner !== null) {
+                showStatus("Game over! Press NEW GAME.");
+                return;
+            }
+            if (!canRoll) {
+                showStatus("⏳ Wait! Move a token or end turn.");
+                return;
+            }
+            let dice = Math.floor(Math.random() * 6) + 1;
+            diceValue = dice;
+            document.getElementById('diceFace').innerHTML = getDiceEmoji(dice);
+            
+            if (!hasAnyMove(currentPlayer, dice)) {
+                showStatus(`😞 No moves for ${dice}. Turn changes.`);
+                canRoll = false;
+                extraTurn = false;
+                setTimeout(() => { endTurn(); drawBoard(); }, 800);
+                drawBoard();
+                return;
+            }
+            
+            canRoll = false;
+            extraTurn = (dice === 6);
+            showStatus(`🎲 Rolled ${dice}! Tap a token then press MOVE.`);
+            if (selectedToken) selectedToken = null;
+            drawBoard();
+        }
+        
+        function attemptMove() {
+            if (gameWinner !== null) {
+                showStatus("Game finished. Press NEW GAME.");
+                return;
+            }
+            if (selectedToken === null) {
+                showStatus("👆 First tap on YOUR token to select it!");
+                return;
+            }
+            if (diceValue === 0) {
+                showStatus("🎲 Roll the dice first!");
+                return;
+            }
+            const { player, idx } = selectedToken;
+            if (player !== currentPlayer) {
+                showStatus(`❌ That's ${PLAYER_NAMES[player]}'s token! Choose your own.`);
+                selectedToken = null;
+                drawBoard();
+                return;
+            }
+            if (!canMove(player, idx, diceValue)) {
+                if (tokens[player][idx].pos === 0) showStatus("Need a SIX to bring token out!");
+                else showStatus("Can't move that far!");
+                return;
+            }
+            
+            // perform move
+            applyMove(player, idx, diceValue);
+            drawBoard();
+            
+            // check win after move
+            if (checkWin(currentPlayer)) {
+                drawBoard();
+                return;
+            }
+            
+            // after move, end turn logic
+            if (diceValue !== 6) {
+                endTurn();
+            } else {
+                // extra turn but can roll again
+                canRoll = true;
+                selectedToken = null;
+                diceValue = 0;
+                document.getElementById('diceFace').innerHTML = "🎲";
+                showStatus(`✨ EXTRA TURN! ${PLAYER_NAMES[currentPlayer]} roll again ✨`);
+                updateTurnUI();
+            }
+            drawBoard();
+        }
+        
+        function resetGame() {
+            tokens = [
+                [{pos:0},{pos:0},{pos:0},{pos:0}],
+                [{pos:0},{pos:0},{pos:0},{pos:0}],
+                [{pos:0},{pos:0},{pos:0},{pos:0}],
+                [{pos:0},{pos:0},{pos:0},{pos:0}]
+            ];
+            currentPlayer = 0;
+            diceValue = 0;
+            canRoll = true;
+            selectedToken = null;
+            extraTurn = false;
+            gameWinner = null;
+            showStatus("🔄 NEW GAME! RED starts. Roll & move.");
+            updateTurnUI();
+            document.getElementById('diceFace').innerHTML = "🎲";
+            drawBoard();
+        }
+        
+        function getDiceEmoji(val) {
+            const faces = ["⚀","⚀","⚁","⚂","⚃","⚄","⚅"];
+            return faces[val] || "🎲";
+        }
+        
+        function showStatus(msg) {
+            document.getElementById('statusMsg').innerHTML = msg;
+        }
+        
+        function updateTurnUI() {
+            document.getElementById('turnBox').innerHTML = `▶️ ${PLAYER_NAMES[currentPlayer]}'s TURN`;
+        }
+        
+        // ---------- STUNNING VISUAL BOARD ----------
+        function getTokenXY(player, tokenIdx, pos) {
+            // home bases
+            const homeX = [55, 585, 585, 55];
+            const homeY = [55, 55, 585, 585];
+            const offset = tokenIdx * 32;
+            if (pos === 0) return { x: homeX[player] + (tokenIdx%2)*30, y: homeY[player] + Math.floor(tokenIdx/2)*30 };
+            if (pos === FINISHED) return { x: 340 + (tokenIdx*28), y: 345 };
+            
+            let step = (pos-1) % 52;
+            // path layout: each player moves on outer tracks
+            if (player === 0) { // red path
+                if (step < 6) return { x: 140 + step*28, y: 82 };
+                if (step < 13) return { x: 318, y: 82 + (step-6)*26 };
+                if (step < 19) return { x: 318 - (step-13)*26, y: 262 };
+                if (step < 52) return { x: 98, y: 262 + (step-19)*14 };
+            }
+            else if (player === 1) { // green
+                if (step < 6) return { x: 560 - step*28, y: 140 };
+                if (step < 13) return { x: 410, y: 140 + (step-6)*26 };
+                if (step < 19) return { x: 410 + (step-13)*26, y: 320 };
+                if (step < 52) return { x: 590, y: 320 + (step-19)*14 };
+            }
+            else if (player === 2) { // yellow
+                if (step < 6) return { x: 500 - step*28, y: 570 };
+                if (step < 13) return { x: 350, y: 570 - (step-6)*26 };
+                if (step < 19) return { x: 350 + (step-13)*26, y: 390 };
+                if (step < 52) return { x: 590, y: 390 - (step-19)*14 };
+            }
+            else { // blue
+                if (step < 6) return { x: 130 + step*28, y: 520 };
+                if (step < 13) return { x: 280, y: 520 - (step-6)*26 };
+                if (step < 19) return { x: 280 - (step-13)*26, y: 340 };
+                if (step < 52) return { x: 90, y: 340 - (step-19)*14 };
+            }
+            return { x: 350, y: 350 };
+        }
+        
+        function drawBoard() {
+            canvas.width = 700; canvas.height = 700;
+            ctx.clearRect(0,0,700,700);
+            // background creamy
+            ctx.fillStyle = '#f7e9cd';
+            ctx.fillRect(0,0,700,700);
+            // central paths
+            ctx.fillStyle = '#daa06a';
+            for(let i=0;i<4;i++) ctx.fillRect(335, 80+i*140, 30, 60);
+            for(let i=0;i<4;i++) ctx.fillRect(80+i*140, 335, 60, 30);
+            ctx.fillStyle = '#bb8a5c';
+            ctx.fillRect(310,310,80,80);
+            
+            // home triangles
+            ctx.fillStyle = '#e63946'; ctx.fillRect(20,20,230,230);
+            ctx.fillStyle = '#2ecc71'; ctx.fillRect(450,20,230,230);
+            ctx.fillStyle = '#f1c40f'; ctx.fillRect(450,450,230,230);
+            ctx.fillStyle = '#3498db'; ctx.fillRect(20,450,230,230);
+            
+            // decorative stars
+            ctx.fillStyle = '#f5bc70';
+            for(let s=0;s<4;s++) { ctx.beginPath(); ctx.arc(350, 65+s*190, 11, 0, Math.PI*2); ctx.fill(); }
+            
+            // Draw tokens
+            for(let p=0;p<4;p++){
+                for(let t=0;t<4;t++){
+                    let pos = tokens[p][t].pos;
+                    let {x,y} = getTokenXY(p,t,pos);
+                    ctx.shadowBlur = 2;
+                    ctx.beginPath();
+                    ctx.arc(x, y, 20, 0, Math.PI*2);
+                    ctx.fillStyle = PLAYER_COLORS[p];
+                    ctx.fill();
+                    ctx.fillStyle = 'white';
+                    ctx.font = 'bold 20px "Segoe UI"';
+                    ctx.fillText(t+1, x-8, y+9);
+                    ctx.fillStyle = '#222';
+                    ctx.font = '12px monospace';
+                }
+            }
+            
+            // highlight selected
+            if(selectedToken){
+                let {player, idx} = selectedToken;
+                let pos = tokens[player][idx].pos;
+                let {x,y} = getTokenXY(player, idx, pos);
+                ctx.beginPath();
+                ctx.arc(x, y, 27, 0, Math.PI*2);
+                ctx.strokeStyle = '#ffdd77';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+            }
+        }
+        
+        // ----- Canvas click detection -----
+        canvas.addEventListener('click', (e) => {
+            if(gameWinner !== null) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            let mx = (e.clientX - rect.left) * scaleX;
+            let my = (e.clientY - rect.top) * scaleY;
+            for(let p=0;p<4;p++){
+                for(let t=0;t<4;t++){
+                    let pos = tokens[p][t].pos;
+                    let {x,y} = getTokenXY(p,t,pos);
+                    let dist = Math.hypot(mx-x, my-y);
+                    if(dist < 24){
+                        if(p === currentPlayer){
+                            selectedToken = {player:p, idx:t};
+                            showStatus(`✅ Selected ${PLAYER_NAMES[p]} token ${t+1}. Press MOVE.`);
+                            drawBoard();
+                        } else {
+                            showStatus(`⛔ It's ${PLAYER_NAMES[currentPlayer]}'s turn!`);
+                        }
+                        return;
+                    }
+                }
+            }
+        });
+        
+        document.getElementById('rollBtn').addEventListener('click', rollDice);
+        document.getElementById('moveBtn').addEventListener('click', attemptMove);
+        document.getElementById('resetBtn').addEventListener('click', resetGame);
+        
+        resetGame();
+    })();
+</script>
+</body>
+</html>
